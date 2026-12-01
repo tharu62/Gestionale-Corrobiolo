@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gestionale"
+description = "Gestionale di magazzino, menu e ordini per il Carrobiolo Brewpub (postazione cassa)"
+requires-python = ">=3.11"
+dynamic = ["version"]
+dependencies = []
+
+[project.scripts]
+gestionale = "gestionale.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "gestionale.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gestionale = ["persistence/schema.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "gui: test che costruiscono una finestra Tkinter (richiedono un display)",
+]
