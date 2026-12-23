@@ -1,4 +1,9 @@
+"""
+Reusable UI building blocks: tables, dialogs, messages.
 
+None of these widgets know about the domain: they receive text and display
+it, or collect text and return it. Any validation they do is format-only.
+"""
 
 from __future__ import annotations
 
@@ -17,6 +22,7 @@ COLORE_ERRORE = "#b00020"
 
 @dataclass(frozen=True)
 class Colonna:
+    """Description of a :class:`Tabella` column."""
 
     chiave: str
     intestazione: str
@@ -26,6 +32,7 @@ class Colonna:
 
 @dataclass(frozen=True)
 class RigaTabella:
+    """Row to display in a :class:`Tabella`."""
 
     iid: str
     valori: tuple[str, ...]
@@ -41,7 +48,16 @@ class Tabella(ttk.Frame):
         altezza: int = 14,
         al_doppio_click: Callable[[str], None] | None = None,
     ) -> None:
+        """
+        Builds the table.
 
+        Args:
+            master: container widget.
+            colonne: columns to display, in order.
+            altezza: number of visible rows.
+            al_doppio_click: callback invoked with the row identifier on
+                double-click.
+        """
         super().__init__(master)
         self._colonne = tuple(colonne)
         chiavi = [colonna.chiave for colonna in self._colonne]
@@ -70,12 +86,20 @@ class Tabella(ttk.Frame):
             )
 
     def _inoltra_doppio_click(self, callback: Callable[[str], None]) -> None:
+        """Invokes the double-click callback if a row is selected."""
+
         iid = self.selezione()
         if iid is not None:
             callback(iid)
 
     def popola(self, righe: Sequence[RigaTabella]) -> None:
+        """
+        Replaces the table's content.
 
+        Args:
+            righe: rows to display; the previous selection is restored if
+                that row is still present.
+        """
         selezionata = self.selezione()
         self.albero.delete(*self.albero.get_children())
         for riga in righe:
@@ -84,19 +108,36 @@ class Tabella(ttk.Frame):
             self.albero.selection_set(selezionata)
 
     def selezione(self) -> str | None:
+        """
+        Returns the identifier of the selected row.
 
+        Returns:
+            The identifier, or ``None`` if nothing is selected.
+        """
         selezione = self.albero.selection()
         return selezione[0] if selezione else None
 
     def selezione_id(self) -> int | None:
+        """
+        Returns the selection parsed as a numeric id.
 
+        Returns:
+            The id, or ``None`` if nothing is selected.
+        """
         iid = self.selezione()
         return int(iid) if iid is not None else None
 
 
 @dataclass(frozen=True)
 class Campo:
+    """
+    Field of a :class:`DialogoCampi`.
 
+    The type only determines format validation: ``testo`` checks nothing,
+    ``intero`` accepts an integer (including negative), ``prezzo`` accepts an
+    amount in euros and converts it to cents, ``scelta`` offers a closed list
+    of options.
+    """
     chiave: str
     etichetta: str
     tipo: str = "testo"
@@ -106,9 +147,17 @@ class Campo:
 
 
 class DialogoCampi(tk.Toplevel):
+    """Modal dialog with a list of fields and confirm/cancel buttons."""
 
     def __init__(self, master: tk.Misc, titolo: str, campi: Sequence[Campo]) -> None:
+        """
+        Builds and shows the dialog, blocking until the response arrives.
 
+        Args:
+            master: calling window.
+            titolo: dialog title.
+            campi: fields to collect.
+        """
         super().__init__(master)
         self.title(titolo)
         self.resizable(False, False)
@@ -160,6 +209,8 @@ class DialogoCampi(tk.Toplevel):
         self.wait_window(self)
 
     def _conferma(self) -> None:
+        """Validates the fields' format and closes the dialog if all checks pass."""
+
         valori: dict[str, str] = {}
         for campo in self._campi:
             testo = self._variabili[campo.chiave].get().strip()
@@ -180,6 +231,8 @@ class DialogoCampi(tk.Toplevel):
         self.destroy()
 
     def _annulla(self) -> None:
+        """Closes the dialog without returning any values."""
+
         self.risultato = None
         self.destroy()
 
@@ -187,26 +240,60 @@ class DialogoCampi(tk.Toplevel):
 def chiedi_campi(
     master: tk.Misc, titolo: str, campi: Sequence[Campo]
 ) -> dict[str, str] | None:
+    """
+    Shows a modal dialog and returns the entered values.
 
+    Args:
+        master: calling window.
+        titolo: dialog title.
+        campi: fields to collect.
+
+    Returns:
+        The values keyed by field, or ``None`` if the operator cancelled.
+    """
     return DialogoCampi(master, titolo, campi).risultato
 
 
 def chiedi_conferma(master: tk.Misc, titolo: str, messaggio: str) -> bool:
+    """
+    Asks for explicit confirmation.
 
+    Args:
+        master: calling window.
+        titolo: title of the request.
+        messaggio: text of the request.
+
+    Returns:
+        ``True`` if the operator confirmed.
+    """
     return bool(messagebox.askyesno(titolo, messaggio, parent=master))
 
 
 def mostra_errore(master: tk.Misc, errore: Exception) -> None:
+    """
+    Shows an expected error, without technical details.
 
+    Args:
+        master: calling window.
+        errore: error to display.
+    """
     messagebox.showerror("Operazione non eseguita", str(errore), parent=master)
 
 
 def mostra_info(master: tk.Misc, titolo: str, messaggio: str) -> None:
+    """
+    Shows an informational message.
 
+    Args:
+        master: calling window.
+        titolo: message title.
+        messaggio: message text.
+    """
     messagebox.showinfo(titolo, messaggio, parent=master)
 
 
 class FinestraTabella(tk.Toplevel):
+    """Read-only window showing a table and a close button."""
 
     def __init__(
         self,
@@ -216,7 +303,16 @@ class FinestraTabella(tk.Toplevel):
         righe: Sequence[RigaTabella],
         nota: str = "",
     ) -> None:
+        """
+        Builds and shows the window modally.
 
+        Args:
+            master: calling window.
+            titolo: window title.
+            colonne: table columns.
+            righe: rows to display.
+            nota: optional text shown below the table.
+        """
         super().__init__(master)
         self.title(titolo)
         self.transient(master.winfo_toplevel())

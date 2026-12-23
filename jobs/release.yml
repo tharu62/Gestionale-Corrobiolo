@@ -1,0 +1,27 @@
+# Stage release: pubblica sdist e wheel sul Package Registry PyPI del
+# progetto.
+
+release_job:
+  stage: release
+  extends: .solo_main_manuale
+  allow_failure: false
+  # dist/ arriva dall'artifact di package_job, senza questo needs non ci sarebbe 
+  # niente da pubblicare.
+  needs: [package_job]
+  variables:
+    # Autenticazione prevista da GitLab per i job: l'utente fittizio
+    # gitlab-ci-token con il token effimero del job.
+    TWINE_USERNAME: gitlab-ci-token
+    TWINE_PASSWORD: $CI_JOB_TOKEN
+  before_script:
+    - pip install --upgrade pip
+    - pip install twine
+  script:
+    # Mette nel log che cosa si sta pubblicando: il registry rifiuta una
+    # versione gia' presente, e il numero di versione e' nei nomi dei file.
+    - ls -l dist/
+
+    # Ricontrollo dei metadati prima di upload
+    - twine check dist/*
+
+    - python -m twine upload --repository-url "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi" dist/*

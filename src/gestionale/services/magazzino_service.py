@@ -1,4 +1,4 @@
-
+"""Use cases for the warehouse area."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ MOTIVO_GIACENZA_INIZIALE = "giacenza iniziale"
 
 
 class MagazzinoService:
+    """Manages the ingredient registry and warehouse stock movements."""
 
     def __init__(
         self,
@@ -37,7 +38,17 @@ class MagazzinoService:
         piatti: PiattoRepository,
         clock: Callable[[], datetime] = datetime.now,
     ) -> None:
+        """
+        Initializes the service.
 
+        Args:
+            conn: Connection used to open transactions.
+            ingredienti: Ingredient repository.
+            movimenti: Movement repository.
+            piatti: Dish repository, used to find where an ingredient is used.
+            clock: Function returning the current instant; injectable to make
+                tests deterministic.
+        """
         self._conn = conn
         self._ingredienti = ingredienti
         self._movimenti = movimenti
@@ -54,7 +65,28 @@ class MagazzinoService:
         soglia_minima: int = 0,
         prezzo_acquisto_cent: int | None = None,
     ) -> Ingrediente:
+        """
+        Creates an ingredient.
 
+        If the initial stock is greater than zero, a stock-in movement is
+        recorded with the reason "giacenza iniziale": even the first value
+        goes through the ledger.
+
+        Args:
+            nome: Ingredient name.
+            unita: Base unit.
+            conteggio: Counting type.
+            giacenza_iniziale: Quantity on hand at creation time.
+            soglia_minima: Warning threshold, zero to disable it.
+            prezzo_acquisto_cent: Price per base unit, if known.
+
+        Returns:
+            The created ingredient, with the initial stock already applied.
+
+        Raises:
+            ValidazioneError: If a value is invalid.
+            ConflittoError: If the name is already in use.
+        """
         pulito = rules.pulisci_nome(nome)
         rules.valida_non_negativo(giacenza_iniziale, "La giacenza iniziale")
         rules.valida_non_negativo(soglia_minima, "La soglia minima")
@@ -92,7 +124,30 @@ class MagazzinoService:
         soglia_minima: int,
         prezzo_acquisto_cent: int | None,
     ) -> Ingrediente:
+        """
+        Updates an ingredient.
 
+        The base unit can only be changed as long as the ingredient has no
+        movements and does not appear in any recipe: otherwise already
+        recorded figures would be reinterpreted.
+
+        Args:
+            ingrediente_id: Ingredient id.
+            nome: New name.
+            unita: New base unit.
+            conteggio: New counting type.
+            soglia_minima: New threshold.
+            prezzo_acquisto_cent: New purchase price.
+
+        Returns:
+            The updated ingredient.
+
+        Raises:
+            NonTrovatoError: If the ingredient does not exist.
+            ValidazioneError: If a value is invalid.
+            ConflittoError: If the name is already in use or the unit cannot
+                be changed.
+        """
         attuale = self._ingredienti.per_id(ingrediente_id)
         pulito = rules.pulisci_nome(nome)
         rules.valida_non_negativo(soglia_minima, "La soglia minima")
@@ -124,7 +179,22 @@ class MagazzinoService:
         return aggiornato
 
     def disattiva_ingrediente(self, ingrediente_id: int) -> list[Piatto]:
+        """
+        Deactivates an ingredient.
 
+        No physical deletion: historical movements and recipes remain
+        readable.
+
+        Args:
+            ingrediente_id: Ingredient id.
+
+        Returns:
+            The active dishes that use the ingredient, which from now on will
+            no longer be produceable. The UI shows them as a warning.
+
+        Raises:
+            NonTrovatoError: If the ingredient does not exist.
+        """
         self._ingredienti.per_id(ingrediente_id)
         piatti_ids = self._ingredienti.usato_in_ricette(ingrediente_id, solo_piatti_attivi=True)
         with transazione(self._conn):
@@ -132,7 +202,22 @@ class MagazzinoService:
         return [self._piatti.per_id(piatto_id) for piatto_id in piatti_ids]
 
     def carico(self, ingrediente_id: int, quantita: int, motivo: str | None = None) -> Movimento:
+        """
+        Records a warehouse stock-in.
 
+        Args:
+            ingrediente_id: Ingredient id.
+            quantita: Quantity received, greater than zero.
+            motivo: Free-text note, e.g. the supplier.
+
+        Returns:
+            The recorded movement.
+
+        Raises:
+            NonTrovatoError: If the ingredient does not exist.
+            ValidazioneError: If the quantity is invalid.
+            ConflittoError: If the ingredient is not active.
+        """
         rules.valida_quantita(quantita)
         ingrediente = self._ingredienti.per_id(ingrediente_id)
         if not ingrediente.attivo:
@@ -148,7 +233,26 @@ class MagazzinoService:
         return movimento
 
     def rettifica(self, ingrediente_id: int, nuova_giacenza: int, motivo: str) -> Movimento | None:
+        """
+        Aligns the stock level with the counted value.
 
+        The operator enters what they counted: the system computes the delta.
+
+        Args:
+            ingrediente_id: Ingredient id.
+            nuova_giacenza: Stock level actually counted.
+            motivo: Justification, required.
+
+        Returns:
+            The adjustment movement, or ``None`` if the counted value matches
+            the recorded one.
+
+        Raises:
+            NonTrovatoError: If the ingredient does not exist.
+            ValidazioneError: If the reason is empty, the value is not an
+                integer, or the adjustment would push an exact-count
+                ingredient below zero.
+        """
         if not isinstance(nuova_giacenza, int) or isinstance(nuova_giacenza, bool):
             raise ValidazioneError("La giacenza contata deve essere un numero intero.")
         motivo_pulito = motivo.strip() if motivo else ""
@@ -173,7 +277,23 @@ class MagazzinoService:
         return movimento
 
     def scarto(self, ingrediente_id: int, quantita: int, motivo: str) -> Movimento:
+        """
+        Records a waste/write-off movement.
 
+        Args:
+            ingrediente_id: Ingredient id.
+            quantita: Quantity discarded, greater than zero.
+            motivo: Justification, required.
+
+        Returns:
+            The recorded movement.
+
+        Raises:
+            NonTrovatoError: If the ingredient does not exist.
+            ValidazioneError: If the quantity or reason is invalid.
+            MagazzinoInsufficienteError: If the ingredient has exact counting
+                and the write-off would push it below zero.
+        """
         rules.valida_quantita(quantita)
         motivo_pulito = motivo.strip() if motivo else ""
         if not motivo_pulito:
@@ -206,19 +326,45 @@ class MagazzinoService:
     def elenca(
         self, solo_sotto_soglia: bool = False, solo_attivi: bool = False
     ) -> list[Ingrediente]:
+        """
+        Lists the ingredients.
 
+        Args:
+            solo_sotto_soglia: If true, returns only those at or below threshold.
+            solo_attivi: If true, excludes deactivated ingredients.
+
+        Returns:
+            The ingredients ordered by name.
+        """
         ingredienti = self._ingredienti.elenca(solo_attivi=solo_attivi)
         if not solo_sotto_soglia:
             return ingredienti
         return [ingrediente for ingrediente in ingredienti if ingrediente.sotto_soglia]
 
     def storico(self, ingrediente_id: int, limite: int = 100) -> list[Movimento]:
+        """
+        Returns the movement history for an ingredient.
 
+        Args:
+            ingrediente_id: Ingredient id.
+            limite: Maximum number of movements.
+
+        Returns:
+            The movements, most recent first.
+
+        Raises:
+            NonTrovatoError: If the ingredient does not exist.
+        """
         self._ingredienti.per_id(ingrediente_id)
         return self._movimenti.elenca_per_ingrediente(ingrediente_id, limite=limite)
 
     def ingredienti_sotto_soglia(self) -> list[Ingrediente]:
+        """
+        Lists the active ingredients that have reached the minimum threshold.
 
+        Returns:
+            The ingredients to reorder, ordered by name.
+        """
         attivi = self._ingredienti.elenca(solo_attivi=True)
         ids = rules.ingredienti_sotto_soglia(
             giacenze={ingrediente.id: ingrediente.giacenza for ingrediente in attivi},

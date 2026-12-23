@@ -1,5 +1,11 @@
-"""Dati dimostrativi.
+"""
+Demo data.
 
+The scenario is not just for screenshots: it covers, at a glance, all the
+interesting domain behaviors (exact and estimated counting, a dish without a
+recipe, a non-producible dish, an ingredient below threshold, a closed order,
+and an open order). Seeding goes through the services, not direct SQL, so it
+exercises the application's real code path.
 """
 
 from __future__ import annotations
@@ -13,7 +19,21 @@ from gestionale.services.ordini_service import OrdiniService
 def popola_demo(
     magazzino: MagazzinoService, menu: MenuService, ordini: OrdiniService
 ) -> bool:
+    """
+    Seeds an empty database with the demo scenario.
 
+    The operation is idempotent: on a database that already contains
+    ingredients or dishes, it does nothing and raises no errors.
+
+    Args:
+        magazzino: Warehouse area service.
+        menu: Menu area service.
+        ordini: Orders area service.
+
+    Returns:
+        ``True`` if data was inserted, ``False`` if the database was already
+        seeded.
+    """
     if magazzino.elenca() or menu.elenca_con_disponibilita(solo_attivi=False):
         return False
 
@@ -49,7 +69,8 @@ def popola_demo(
         soglia_minima=1000,
         prezzo_acquisto_cent=1,
     )
-
+    # No purchase price and zero stock: used to show a non-producible dish
+    # and an ingredient cost that cannot be computed.
     carasau = magazzino.crea_ingrediente(
         nome="Pane carasau",
         unita=Unita.PZ,

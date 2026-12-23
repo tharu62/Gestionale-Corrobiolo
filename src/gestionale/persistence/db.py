@@ -1,3 +1,6 @@
+"""
+Database connection, schema creation, and transaction boundary.
+"""
 
 
 from __future__ import annotations
@@ -15,6 +18,16 @@ _PERCORSO_MEMORIA = ":memory:"
 
 
 def connetti(percorso: str | Path) -> sqlite3.Connection:
+    """
+    Opens a database connection, applying the required pragmas.
+
+    Args:
+        percorso: path to the database file, or ``":memory:"``.
+
+    Returns:
+        The connection, in autocommit mode: transactions are opened
+        explicitly with :func:`transazione`.
+    """
 
     conn = sqlite3.connect(str(percorso), isolation_level=None)
     conn.row_factory = sqlite3.Row
@@ -25,6 +38,12 @@ def connetti(percorso: str | Path) -> sqlite3.Connection:
 
 
 def inizializza_schema(conn: sqlite3.Connection) -> None:
+    """
+    Creates the schema if it does not exist. Safe to run more than once.
+
+    Args:
+        conn: connection to create the schema on.
+    """
 
     ddl = resources.files("gestionale.persistence").joinpath("schema.sql").read_text(
         encoding="utf-8"
@@ -42,6 +61,18 @@ def inizializza_schema(conn: sqlite3.Connection) -> None:
 
 @contextmanager
 def transazione(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """
+    Runs the block inside a single transaction.
+
+    Issues ``COMMIT`` on normal exit and ``ROLLBACK`` on any exception,
+    re-raising it.
+
+    Args:
+        conn: connection to open the transaction on.
+
+    Yields:
+        The same connection, inside the transaction.
+    """
 
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -53,10 +84,26 @@ def transazione(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 
 
 def a_testo(momento: datetime) -> str:
+    """
+    Converts a timestamp into the form saved in the database.
 
+    Args:
+        momento: timestamp to convert.
+
+    Returns:
+        The ISO 8601 representation, to the second.
+    """
     return momento.isoformat(timespec="seconds")
 
 
 def da_testo(valore: str | None) -> datetime | None:
+    """
+    Converts a value read from the database into a timestamp.
 
+    Args:
+        valore: ISO 8601 text, or ``None``.
+
+    Returns:
+        The corresponding timestamp, or ``None`` if the value was null.
+    """
     return datetime.fromisoformat(valore) if valore else None

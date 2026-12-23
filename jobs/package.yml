@@ -1,0 +1,34 @@
+# Stage package: costruisce sdist e wheel dai file sorgtente e verifica che il
+# pacchetto prodotto sia valido e installabile.
+# Immagine, PIP_CACHE_DIR e cache arrivano dal .gitlab-ci.yml.
+
+package_job:
+  stage: package
+  extends: .da_release_in_poi
+  # Attende verify e test senza scaricare report e log.
+  dependencies: []
+  before_script:
+    - pip install --upgrade pip
+    - pip install build twine
+  script:
+    # sdist e wheel finiscono in dist/; la versione viene letta da
+    # gestionale.__version__, quindi la riporta il nome dei file.
+    - python -m build
+    - ls -l dist/
+    # I metadati devono essere validi: se non lo sono il caricamento sul
+    # registry fallisce nello stage release (che è molto peggio).
+    - twine check dist/*
+    # Prova di installazione in un ambiente separato: la wheel si installa e
+    # l'entry point risponde. --version esce durante il parsing degli
+    # argomenti quindi non serve Tkinter.
+    - python -m venv /tmp/prova
+    - /tmp/prova/bin/pip install dist/*.whl
+    - /tmp/prova/bin/gestionale --version
+    # schema.sql e' dichiarato come package-data quindi se non entra nella wheel
+    # l'app installata non parte, e provandola dai file sorgente non si vede.
+    - test -f /tmp/prova/lib/python*/site-packages/gestionale/persistence/schema.sql
+  artifacts:
+    name: "gestionale-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - dist/
+    expire_in: 30 days

@@ -1,3 +1,3 @@
-"""Strato dei casi d'uso: orchestra i repository ed e' il confine transazionale."""
+"""Use-case layer: orchestrates the repositories and acts as the transaction boundary."""
 
 from __future__ import annotations

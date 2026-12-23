@@ -1,0 +1,29 @@
+site_name: Gestionale Carrobiolo
+site_description: Documentazione dell'API del gestionale di magazzino, menu e ordini
+repo_url: https://gitlab.com/DreamTeam62048/2026_assignment2_Gestionale-Carrobiolo
+
+theme:
+  name: material
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          # il pacchetto sta in src/ e non viene installato: paths dice a
+          # griffe dove trovarlo.
+          paths: [src]
+          options:
+            docstring_style: google
+            members_order: source
+            show_root_heading: true
+            show_source: false
+
+nav:
+  - Introduction: index.md
+  - Usage: usage.md
+  - Architecture: architecture.md
+  - Domain: api/domain.md
+  - Use cases: api/services.md
+  - Persistence: api/persistence.md
+  - Interface: api/interface.md

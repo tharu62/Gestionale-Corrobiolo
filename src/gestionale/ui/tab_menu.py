@@ -1,3 +1,4 @@
+"""Menu tab: dish records, availability, and the recipe editor."""
 
 from __future__ import annotations
 
@@ -38,6 +39,7 @@ COLONNE = (
 
 
 class EditorRicetta(tk.Toplevel):
+    """Modal window for composing a dish's recipe."""
 
     def __init__(
         self,
@@ -46,7 +48,15 @@ class EditorRicetta(tk.Toplevel):
         magazzino: MagazzinoService,
         piatto: Piatto,
     ) -> None:
+        """
+        Builds and shows the editor.
 
+        Args:
+            master: calling window.
+            menu: service for the menu area.
+            magazzino: service for the warehouse area, used to list ingredients.
+            piatto: dish whose recipe is being edited.
+        """
         super().__init__(master)
         self._menu = menu
         self._piatto = piatto
@@ -121,6 +131,8 @@ class EditorRicetta(tk.Toplevel):
         self.wait_window(self)
 
     def _ridisegna(self) -> None:
+        """Reloads the table of rows being composed."""
+
         righe = []
         for ingrediente_id, quantita in sorted(
             self._righe.items(), key=lambda voce: self._nome(voce[0]).casefold()
@@ -142,10 +154,14 @@ class EditorRicetta(tk.Toplevel):
         self._tabella.popola(righe)
 
     def _nome(self, ingrediente_id: int) -> str:
+        """Returns an ingredient's name, even if deactivated."""
+
         ingrediente = self._per_id.get(ingrediente_id)
         return ingrediente.nome if ingrediente is not None else str(ingrediente_id)
 
     def _aggiungi(self) -> None:
+        """Adds or updates a row of the recipe being composed."""
+
         etichetta = self._scelta.get()
         if etichetta not in self._selezionabili:
             return
@@ -162,6 +178,8 @@ class EditorRicetta(tk.Toplevel):
         self._ridisegna()
 
     def _rimuovi(self) -> None:
+        """Removes the selected row from the recipe being composed."""
+
         ingrediente_id = self._tabella.selezione_id()
         if ingrediente_id is None:
             return
@@ -169,6 +187,8 @@ class EditorRicetta(tk.Toplevel):
         self._ridisegna()
 
     def _salva(self) -> None:
+        """Saves the recipe with a single call to the service."""
+
         try:
             self._menu.imposta_ricetta(self._piatto.id, dict(self._righe))
         except GestionaleError as errore:
@@ -179,6 +199,7 @@ class EditorRicetta(tk.Toplevel):
 
 
 class TabMenu(ttk.Frame):
+    """UI for the menu area."""
 
     def __init__(
         self,
@@ -187,7 +208,15 @@ class TabMenu(ttk.Frame):
         magazzino: MagazzinoService,
         al_cambio: Callable[[], None] | None = None,
     ) -> None:
+        """
+        Builds the tab.
 
+        Args:
+            master: container widget.
+            menu: service for the menu area.
+            magazzino: service for the warehouse area, used by the recipe editor.
+            al_cambio: callback invoked after every successful operation.
+        """
         super().__init__(master, padding=10)
         self._menu = menu
         self._magazzino = magazzino
@@ -224,6 +253,8 @@ class TabMenu(ttk.Frame):
             )
 
     def aggiorna(self) -> None:
+        """Reloads the table with current availability."""
+
         elenco = self._menu.elenca_con_disponibilita(solo_attivi=self._solo_attivi.get())
         self._per_id = {voce.piatto.id: voce for voce in elenco}
         righe = []
@@ -254,17 +285,23 @@ class TabMenu(ttk.Frame):
         self._tabella.popola(righe)
 
     def _selezionato(self) -> PiattoDisponibilita | None:
+        """Returns the selected menu entry, if any."""
+
         piatto_id = self._tabella.selezione_id()
         if piatto_id is None:
             return None
         return self._per_id.get(piatto_id)
 
     def _notifica(self) -> None:
+        """Reloads the tab and notifies the main window."""
+
         self.aggiorna()
         if self._al_cambio is not None:
             self._al_cambio()
 
     def _nuovo(self) -> None:
+        """Creates a new dish."""
+
         valori = chiedi_campi(
             self,
             "Nuovo piatto",
@@ -288,6 +325,8 @@ class TabMenu(ttk.Frame):
         self._notifica()
 
     def _modifica(self) -> None:
+        """Edits the selected dish."""
+
         voce = self._selezionato()
         if voce is None:
             return
@@ -322,6 +361,8 @@ class TabMenu(ttk.Frame):
         self._notifica()
 
     def _ricetta(self) -> None:
+        """Opens the recipe editor for the selected dish."""
+
         voce = self._selezionato()
         if voce is None:
             return
@@ -330,6 +371,8 @@ class TabMenu(ttk.Frame):
             self._notifica()
 
     def _del_giorno(self) -> None:
+        """Toggles the "dish of the day" flag."""
+
         voce = self._selezionato()
         if voce is None:
             return
@@ -341,6 +384,8 @@ class TabMenu(ttk.Frame):
         self._notifica()
 
     def _costo(self) -> None:
+        """Shows the raw-ingredient cost of one serving."""
+
         voce = self._selezionato()
         if voce is None:
             return
@@ -366,6 +411,8 @@ class TabMenu(ttk.Frame):
         )
 
     def _disattiva(self) -> None:
+        """Removes the selected dish from the menu, after confirmation."""
+
         voce = self._selezionato()
         if voce is None:
             return

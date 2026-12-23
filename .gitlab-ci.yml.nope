@@ -1,0 +1,66 @@
+# Pipeline CI/CD dell'applicazione Gestionale-Carrobiolo.
+# Questo file definisce le impostazioni comuni e l'ordine degli stage.
+# I job di ogni stage sono nei file dentro jobs/.
+
+variables:
+  PIP_CACHE_POLICY: pull
+  # pip salva la cache dentro il progetto (altrimenti GitLab non puo' conservarla), cache globale per tutti gli stage.
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+
+# Impostazioni comuni a tutti i job
+default:
+  image: python:3.11  # stessa immagine per tutti i job
+
+  # Solo build_job aggiorna la cache condivisa.
+  cache:
+    policy: $PIP_CACHE_POLICY
+    key:
+      files:
+        - requirements-dev.txt   # strumenti della pipeline
+        - requirements-test.txt  # strumenti di test
+    paths:
+      - .pip-cache/
+
+# Nessuna pipeline sui branch diversi da questi tre: un branch di prova non
+# consuma minuti e non produce pipeline fallite perche' prive di job.
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "release"
+    - if: $CI_COMMIT_BRANCH == "dev"
+    - when: never
+
+# Politiche di branch dichiarate una volta sola. Sono job nascosti (il punto
+# iniziale nel nome): non vengono mai eseguiti, servono solo a essere estesi
+# dai job veri, che cosi' dichiarano su quali branch devono girare.
+.ovunque:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "release" || $CI_COMMIT_BRANCH == "main"
+
+.da_release_in_poi:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "release" || $CI_COMMIT_BRANCH == "main"
+
+.solo_main:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# Solo le pipeline di rilascio richieste dalla UI includono release e deploy.
+.solo_main_manuale:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "web" && $RUN_RELEASE == "true"'
+      when: manual
+
+# Stage in ordine di esecuzione (i job dello stesso stage girano in parallelo)
+stages: [build, verify, test, package, release, docs, deploy]
+
+# Un file per stage: non rinominarli
+include:
+  - local: 'jobs/build.yml'
+  - local: 'jobs/static_verify.yml'
+  - local: 'jobs/dynamic_verify.yml'
+  - local: 'jobs/test.yml'
+  - local: 'jobs/package.yml'
+  - local: 'jobs/release.yml'
+  - local: 'jobs/docs.yml'
+  - local: 'jobs/deploy.yml'

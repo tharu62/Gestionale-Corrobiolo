@@ -1,0 +1,72 @@
+# Stage deploy. Si collega via SSH alla macchina di destinazione, installa dal Package Registry del
+# progetto la versione uscita dallo stage release e la avvia per verificare
+# che funzioni davvero sulla macchina, non solo nel container della pipeline.
+#
+# Il bersaglio e' parametrico: host, utente e chiave privata arrivano dalle
+# variabili CI/CD del progetto, quindi si cambia macchina senza toccare
+# questo file.
+
+deploy_job:
+  stage: deploy
+  extends: .solo_main_manuale
+  allow_failure: true
+  # Si installa il pacchetto pubblicato: la release deve essere andata a buon
+  # fine in questa stessa pipeline.
+  cache: []
+  needs:
+    - job: release_job
+      artifacts: false
+  # Registra l'esecuzione fra i Deployments del progetto, con lo storico di
+  # quando e con quale commit la macchina e' stata aggiornata.
+  environment:
+    name: vm-azure
+  before_script:
+    # L'immagine python non contiene il client SSH.
+    - apt-get update -qq 
+    - apt-get install -y -qq openssh-client > /dev/null
+    # La chiave arriva come file temporaneo: va copiata con i permessi
+    # restrittivi che ssh pretende, altrimenti rifiuta di usarla.
+    - install -m 700 -d ~/.ssh
+    - install -m 600 "$DEPLOY_SSH_KEY" ~/.ssh/id_deploy
+    # Senza la chiave host della macchina, ssh si fermerebbe a chiedere
+    # conferma e il job resterebbe appeso. Si accetta quella presentata ora.
+    - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+  script:
+    # Versione da installare: la stessa che release ha appena pubblicato.
+    - VERSIONE=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/gestionale/__init__.py)
+    - echo "Deploy della versione $VERSIONE su $DEPLOY_HOST"
+    # Lo script che segue viene eseguito sulla macchina remota: le virgolette
+    # attorno al delimitatore impediscono che le variabili vengano espanse
+    # qui, cosi' arrivano intatte e le espande la VM.
+    - |
+      ssh -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" \
+        "VERSIONE='$VERSIONE' \
+         INDICE='https://gitlab-ci-token:$CI_JOB_TOKEN@gitlab.com/api/v4/projects/$CI_PROJECT_ID/packages/pypi/simple' \
+         bash -s" <<'REMOTO'
+      set -e
+      # Dipendenze di sistema: venv per l'ambiente isolato, python3-tk per
+      # Tkinter, xvfb per il display virtuale. Qui python3-tk funziona
+      # senza problemi perche' l'interprete e' quello di sistema di Ubuntu.
+      # apt e' idempotente, quidni dal secondo deploy in poi la riga non costa nulla.
+      sudo apt-get update -qq
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-venv python3-tk xvfb
+      # Ambiente isolato dedicato all'applicazione.
+      python3 -m venv --upgrade-deps ~/gestionale
+      # Installazione dal Package Registry del progetto. --no-deps perche
+      # l'applicazione non ha dipendenze a runtime: se un giorno ne avesse,
+      # questa riga lo farebbe notare subito.
+      ~/gestionale/bin/pip install --no-deps --index-url "$INDICE" "gestionale==$VERSIONE"
+      # Prima verifica: il comando installato risponde e dichiara la versione
+      # attesa, non una copia vecchia rimasta sulla macchina.
+      INSTALLATA=$(~/gestionale/bin/gestionale --version)
+      echo "Sulla macchina risulta installato: $INSTALLATA"
+      [ "$INSTALLATA" = "gestionale $VERSIONE" ]
+      # Seconda verifica: l'applicazione parte per davvero. Con un display
+      # virtuale la finestra si apre e resta aperta, quindi timeout la chiude
+      # dopo 15 secondi uscendo con 124: e' il segno che non e' crollata.
+      # Qualsiasi altro codice di uscita fa fallire il deploy.
+      codice=0
+      xvfb-run -a timeout 15 ~/gestionale/bin/gestionale --db ~/gestionale.db --seed-demo > ~/avvio.log 2>&1 || codice=$?
+      cat ~/avvio.log
+      [ "$codice" -eq 124 ]
+      REMOTO

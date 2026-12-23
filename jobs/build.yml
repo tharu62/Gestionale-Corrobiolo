@@ -1,0 +1,25 @@
+# Stage build: installa le dipendenze e verifica che il progetto si installi e compili.
+# Non produce artifact: ogni job riparte da un container pulito e reinstalla
+# le dipendenze da solo (veloce grazie alla cache globale).
+
+build_job:
+  stage: build
+  extends: .ovunque
+  needs: []
+  variables:
+    PIP_CACHE_POLICY: pull-push
+  script:
+    # Aggiorna pip per evitare problemi con pacchetti recenti.
+    - pip install --upgrade pip
+    # Installa le dipendenze del progetto (requirements.txt) 
+    # e della pipeline (requirements-dev.txt), salvando i 
+    # pacchetti scaricati nella cache.
+    # Questo migliora le performance negli stage successivi
+    # che troveranno i pacchetti già scaricati in cache.
+    - pip install -r requirements.txt
+    - pip install -r requirements-dev.txt
+    # Installa il pacchetto gestionale (da pyproject.toml) in modalita' editable.
+    - pip install -e .
+    # Compila i sorgenti in bytecode così un errore di sintassi fa fallire lo
+    # stage build invece di presentarsi come un test broken piu' avanti.
+    - python -m compileall -q src/

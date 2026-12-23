@@ -1,4 +1,4 @@
-
+"""Main window: three-tab notebook and status bar."""
 
 from __future__ import annotations
 
@@ -31,7 +31,15 @@ class App(tk.Tk):
         ordini: OrdiniService,
         percorso_db: str,
     ) -> None:
+        """
+        Builds the window and its three tabs.
 
+        Args:
+            magazzino: service for the warehouse area.
+            menu: service for the menu area.
+            ordini: service for the orders area.
+            percorso_db: path of the database in use, shown in the status bar.
+        """
         super().__init__()
         self._magazzino = magazzino
         self._percorso_db = percorso_db
@@ -42,6 +50,8 @@ class App(tk.Tk):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
 
+        # Last-resort handler: an unexpected error must not close the window
+        # or show a traceback to the operator.
         self.report_callback_exception = self._eccezione_non_prevista
 
         self._notebook = ttk.Notebook(self)
@@ -61,12 +71,16 @@ class App(tk.Tk):
         self.aggiorna_tutto()
 
     def aggiorna_tutto(self) -> None:
+        """Reloads the three tabs and the status bar."""
+
         self.tab_magazzino.aggiorna()
         self.tab_menu.aggiorna()
         self.tab_ordini.aggiorna()
         self._aggiorna_barra_stato()
 
     def _aggiorna_barra_stato(self) -> None:
+        """Updates the database path, version, and number of warnings."""
+
         try:
             sotto_soglia = len(self._magazzino.ingredienti_sotto_soglia())
         except GestionaleError:
@@ -86,7 +100,14 @@ class App(tk.Tk):
         valore: BaseException,
         traccia: TracebackType | None,
     ) -> None:
+        """
+        Handles an exception that escaped a Tkinter callback.
 
+        Args:
+            tipo: exception class.
+            valore: exception instance.
+            traccia: associated traceback.
+        """
         if isinstance(valore, GestionaleError):
             mostra_errore(self, valore)
             return

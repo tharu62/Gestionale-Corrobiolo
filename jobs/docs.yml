@@ -1,0 +1,24 @@
+# Stage docs: genera la documentazione dell'API dalle docstring del pacchetto
+# e la pubblica su GitLab Pages.
+# Il job non usa artifact degli altri stage: mkdocstrings analizza i sorgenti
+# staticamente, quindi non serve ne' il pacchetto installato ne' dist/.
+# Aspetta comunque la build, per non pubblicare la documentazione di un
+# commit che non compila.
+
+docs_job:
+  stage: docs
+  extends: .solo_main
+  needs: [build_job]
+
+  before_script:
+    - pip install --upgrade pip
+    - pip install "mkdocs>=1.6" "mkdocs-material>=9.5" "mkdocstrings[python]>=0.27"
+  script:
+    # --strict trasforma in errore le reference broken e le pagine fuori dal
+    # nav: se la documentazione si disallinea al codice, il job diventa
+    # rosso invece di pubblicare pagine sbagliate.
+    - mkdocs build --strict --site-dir public
+  pages: true
+  artifacts:
+    paths:
+      - public

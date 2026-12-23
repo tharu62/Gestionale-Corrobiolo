@@ -1,3 +1,3 @@
-"""Strato di interfaccia: widget Tkinter, formattazione e chiamate ai service."""
+"""UI layer: Tkinter widgets, formatting, and calls into the services."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+"""Warehouse tab: ingredient records, stock-ins, adjustments, write-offs, history."""
 
 from __future__ import annotations
 
@@ -45,6 +46,7 @@ LEGENDA = (
 
 
 class TabMagazzino(ttk.Frame):
+    """UI for the warehouse area."""
 
     def __init__(
         self,
@@ -52,7 +54,15 @@ class TabMagazzino(ttk.Frame):
         magazzino: MagazzinoService,
         al_cambio: Callable[[], None] | None = None,
     ) -> None:
+        """
+        Builds the tab.
 
+        Args:
+            master: container widget.
+            magazzino: service for the warehouse area.
+            al_cambio: callback invoked after every successful operation,
+                used by the main window to refresh the other tabs.
+        """
         super().__init__(master, padding=10)
         self._magazzino = magazzino
         self._al_cambio = al_cambio
@@ -103,6 +113,8 @@ class TabMagazzino(ttk.Frame):
             )
 
     def aggiorna(self) -> None:
+        """Reloads the table from current data."""
+
         ingredienti = self._magazzino.elenca(
             solo_sotto_soglia=self._solo_sotto_soglia.get(),
             solo_attivi=self._solo_attivi.get(),
@@ -144,17 +156,23 @@ class TabMagazzino(ttk.Frame):
         self._tabella.popola(righe)
 
     def _selezionato(self) -> Ingrediente | None:
+        """Returns the selected ingredient, if any."""
+
         ingrediente_id = self._tabella.selezione_id()
         if ingrediente_id is None:
             return None
         return self._per_id.get(ingrediente_id)
 
     def _notifica(self) -> None:
+        """Reloads the tab and notifies the main window."""
+
         self.aggiorna()
         if self._al_cambio is not None:
             self._al_cambio()
 
     def _nuovo(self) -> None:
+        """Collects the data and creates a new ingredient."""
+
         valori = chiedi_campi(
             self,
             "Nuovo ingrediente",
@@ -200,6 +218,8 @@ class TabMagazzino(ttk.Frame):
         self._notifica()
 
     def _modifica(self) -> None:
+        """Edits the selected ingredient."""
+
         ingrediente = self._selezionato()
         if ingrediente is None:
             return
@@ -262,6 +282,8 @@ class TabMagazzino(ttk.Frame):
         self._notifica()
 
     def _carico(self) -> None:
+        """Records a stock-in for the selected ingredient."""
+
         ingrediente = self._selezionato()
         if ingrediente is None:
             return
@@ -287,6 +309,8 @@ class TabMagazzino(ttk.Frame):
         self._notifica()
 
     def _rettifica(self) -> None:
+        """Aligns the stock level with the counted value."""
+
         ingrediente = self._selezionato()
         if ingrediente is None:
             return
@@ -318,6 +342,8 @@ class TabMagazzino(ttk.Frame):
         self._notifica()
 
     def _scarto(self) -> None:
+        """Records a write-off for the selected ingredient."""
+
         ingrediente = self._selezionato()
         if ingrediente is None:
             return
@@ -343,6 +369,8 @@ class TabMagazzino(ttk.Frame):
         self._notifica()
 
     def _storico(self) -> None:
+        """Shows the movement history of the selected ingredient."""
+
         ingrediente = self._selezionato()
         if ingrediente is None:
             return
@@ -382,6 +410,8 @@ class TabMagazzino(ttk.Frame):
         )
 
     def _disattiva(self) -> None:
+        """Deactivates the selected ingredient, after confirmation."""
+
         ingrediente = self._selezionato()
         if ingrediente is None:
             return

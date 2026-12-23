@@ -1,0 +1,24 @@
+# Stage Verify (statico): sicurezza (Bandit) e qualita' del codice (Prospector).
+# Gira in parallelo al job di Verify dinamico.
+# Produce 2 Artifact : il report di bandit sull'analisi statica della sicurezza e 
+#                      il report di Prospector su analisi di stile, errori e complessità.
+
+static_verification_job:
+  stage: verify
+  extends: .ovunque
+  needs: [build_job]           
+  script:
+    # Prospector e Bandit sono gli strumenti di analisi statica del codice consigliati nell'assignment.   
+    - pip install "prospector[with_bandit]"
+    # Bandit crea il report json sulla sicurezza del codice anche se Prospector fallisce dopo.
+    - bandit -r src -f json -o bandit-report.json
+    # Prospector esegue l'analisi statica di stile, errori e complessità e produce un report. 
+    # --output-format grouped -> stampa il risultato sul terminale
+    # --output-format json:prospector-report.json -> scrive lo stesso risultato in un file.json
+    - prospector --strictness medium  --output-format grouped --output-format json:prospector-report.json
+  artifacts:
+    paths: 
+      - bandit-report.json
+      - prospector-report.json
+    when: always  # salva il report json anche se il job fallisce.
+    expire_in: 1 week

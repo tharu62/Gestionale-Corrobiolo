@@ -1,3 +1,4 @@
+"""Orders tab: tickets, sending to the kitchen with stock draw-down, closing, and cancellation."""
 
 from __future__ import annotations
 
@@ -45,6 +46,7 @@ FILTRO_PREDEFINITO = "Aperti e inviati"
 
 
 class TabOrdini(ttk.Frame):
+    """UI for the orders area."""
 
     def __init__(
         self,
@@ -53,7 +55,15 @@ class TabOrdini(ttk.Frame):
         menu: MenuService,
         al_cambio: Callable[[], None] | None = None,
     ) -> None:
+        """
+        Builds the tab.
 
+        Args:
+            master: container widget.
+            ordini: service for the orders area.
+            menu: service for the menu area, used to list orderable dishes.
+            al_cambio: callback invoked after every successful operation.
+        """
         super().__init__(master, padding=10)
         self._ordini = ordini
         self._menu = menu
@@ -171,6 +181,8 @@ class TabOrdini(ttk.Frame):
         self._pulsante_annulla.grid(row=0, column=2)
 
     def aggiorna(self) -> None:
+        """Reloads the order list, detail view, and orderable dishes."""
+
         stati = FILTRI.get(self._filtro.get(), FILTRI[FILTRO_PREDEFINITO])
         riepiloghi = self._ordini.riepiloghi(stati)
         self._riepiloghi = {voce.ordine.id: voce for voce in riepiloghi}
@@ -196,6 +208,8 @@ class TabOrdini(ttk.Frame):
         self._mostra_dettaglio()
 
     def _aggiorna_piatti(self) -> None:
+        """Reloads the list of orderable dishes with their availability."""
+
         elenco = self._menu.elenca_con_disponibilita(solo_attivi=True)
         self._piatti = {voce.piatto.id: voce for voce in elenco}
         self._tabella_piatti.popola(
@@ -215,6 +229,8 @@ class TabOrdini(ttk.Frame):
         )
 
     def _mostra_dettaglio(self) -> None:
+        """Shows the selected order's detail and adjusts the buttons."""
+
         ordine_id = self._tabella_ordini.selezione_id()
         if ordine_id is None:
             self._dettaglio = None
@@ -254,7 +270,12 @@ class TabOrdini(ttk.Frame):
         self._regola_pulsanti(ordine.stato)
 
     def _regola_pulsanti(self, stato: StatoOrdine | None) -> None:
+        """
+        Enables only the actions possible in the current state.
 
+        Args:
+            stato: state of the selected order, ``None`` if nothing is selected.
+        """
         aperto = stato is StatoOrdine.APERTO
         inviato = stato is StatoOrdine.INVIATO
         for pulsante, abilitato in (
@@ -268,7 +289,12 @@ class TabOrdini(ttk.Frame):
             pulsante.configure(state="normal" if abilitato else "disabled")
 
     def _notifica(self, ordine_id: int | None = None) -> None:
+        """
+        Reloads the tab keeping the selection, and notifies the main window.
 
+        Args:
+            ordine_id: order to reselect, if given.
+        """
         self.aggiorna()
         if ordine_id is not None and self._tabella_ordini.albero.exists(str(ordine_id)):
             self._tabella_ordini.albero.selection_set(str(ordine_id))
@@ -277,6 +303,8 @@ class TabOrdini(ttk.Frame):
             self._al_cambio()
 
     def _nuovo_ordine(self) -> None:
+        """Opens a new order, asking for the table."""
+
         valori = chiedi_campi(
             self, "Nuovo ordine", (Campo("tavolo", "Tavolo", obbligatorio=True),)
         )
@@ -291,6 +319,8 @@ class TabOrdini(ttk.Frame):
         self._notifica(ordine.id)
 
     def _aggiungi_riga(self) -> None:
+        """Adds the selected dish to the current order."""
+
         if self._dettaglio is None or self._dettaglio.ordine.stato is not StatoOrdine.APERTO:
             return
         piatto_id = self._tabella_piatti.selezione_id()
@@ -332,6 +362,8 @@ class TabOrdini(ttk.Frame):
         self._notifica(self._dettaglio.ordine.id)
 
     def _modifica_quantita(self) -> None:
+        """Changes the quantity of the selected line."""
+
         if self._dettaglio is None:
             return
         riga_id = self._tabella_righe.selezione_id()
@@ -354,6 +386,8 @@ class TabOrdini(ttk.Frame):
         self._notifica(self._dettaglio.ordine.id)
 
     def _rimuovi_riga(self) -> None:
+        """Removes the selected line from the open order."""
+
         if self._dettaglio is None:
             return
         riga_id = self._tabella_righe.selezione_id()
@@ -367,6 +401,8 @@ class TabOrdini(ttk.Frame):
         self._notifica(self._dettaglio.ordine.id)
 
     def _invia(self) -> None:
+        """Sends the order to the kitchen, drawing down the warehouse stock."""
+
         if self._dettaglio is None:
             return
         ordine_id = self._dettaglio.ordine.id
@@ -395,7 +431,12 @@ class TabOrdini(ttk.Frame):
         self._notifica(ordine_id)
 
     def _mostra_carenze(self, errore: MagazzinoInsufficienteError) -> None:
+        """
+        Shows the table of shortages that blocked the sending.
 
+        Args:
+            errore: error carrying the shortages.
+        """
         FinestraTabella(
             self,
             "Scorte insufficienti: ordine non inviato",
@@ -423,6 +464,8 @@ class TabOrdini(ttk.Frame):
         )
 
     def _chiudi(self) -> None:
+        """Closes the bill for the selected order."""
+
         if self._dettaglio is None:
             return
         ordine_id = self._dettaglio.ordine.id
@@ -440,6 +483,8 @@ class TabOrdini(ttk.Frame):
         self._notifica(ordine_id)
 
     def _annulla(self) -> None:
+        """Cancels the selected order, reversing stock draw-down if needed."""
+
         if self._dettaglio is None:
             return
         ordine = self._dettaglio.ordine

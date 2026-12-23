@@ -1,0 +1,67 @@
+# Analisi dinamica (stage verify): osserva il programma mentre gira davvero,
+# a differenza dell'analisi statica che legge solo il codice sorgente.
+
+# Un solo job: la suite gira una volta con coverage, -X dev e -W error attivi insieme.
+dynamic_analysis:
+  stage: verify
+  extends: .ovunque
+  needs: [build_job]
+  before_script:
+    # L'applicazione ha un'interfaccia Tkinter e il runner non ha uno schermo:
+    # Xvfb fornisce un display virtuale, xauth serve a xvfb-run.
+    - apt-get update -qq && apt-get install -y -qq xvfb xauth > /dev/null
+    - pip install -r requirements.txt
+    # Strumenti di test (pytest, pytest-cov, pytest-benchmark). I pacchetti arrivano dalla
+    # cache popolata dallo stage build.
+    - pip install -r requirements-test.txt
+    # Installa l'applicazione per poterla avviare con "python -m gestionale".
+    - pip install .
+  artifacts:
+    # I file prodotti servono soprattutto quando il job fallisce.
+    when: always
+    expire_in: 1 week
+    paths:
+      - app.log
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+
+  script:
+    # Esecuzione strumentata di tutta la suite, GUI compresa, sul display
+    # virtuale. In un solo passaggio:
+    #  -X dev            modalita' di sviluppo dell'interprete
+    #  -W error          ogni warning diventa un errore (opzione di pytest,
+    #                    che gestisce i warning per conto suo);
+    #  --cov...          coverage.py registra le righe e i rami del codice
+    #                    dell'applicazione davvero eseguiti: mostra le parti
+    #                    che i test non raggiungono mai;
+    #  --cov-fail-under  la copertura non puo' scendere sotto il 65% (il
+    #                    valore misurato e' 69%): blocca i peggioramenti;
+    #  --benchmark-disable  i benchmark girano una volta come test normali.
+    - >
+      xvfb-run -a python -X dev -m pytest -W error --benchmark-disable
+      --cov=gestionale --cov-branch --cov-report=term --cov-report=xml
+      --cov-fail-under=65
+    # Avvio reale dell'applicazione con dati demo. La finestra resta aperta, quindi
+    # timeout la chiude dopo 15 secondi con codice 124: è il segno che l'app
+    # è partita ed è rimasta in piedi. Qualsiasi altro codice (per esempio
+    # un crash all'avvio) fa fallire il job. L'output va in app.log, che viene
+    # stampato nel log del job in ogni caso.
+    - |
+      codice=0
+      xvfb-run -a timeout 15 python -X dev -W error -m gestionale --db /tmp/demo.db --seed-demo > app.log 2>&1 || codice=$?
+      cat app.log
+      [ "$codice" -eq 124 ]
+    # Un errore dentro una callback di Tkinter non chiude l'app: il gestore
+    # di ultima istanza lo scrive nel log e la finestra resta aperta, quindi
+    # il timeout scatterebbe comunque. Per questo si controlla anche il log.
+    - |
+      if grep -qE "Traceback|ERROR" app.log; then
+        echo "Errori nel log dell'applicazione"
+        exit 1
+      fi
+  # GitLab legge la percentuale dalla riga TOTAL della tabella e la mostra
+  # nella pipeline e nelle merge request.
+  coverage: '/TOTAL.*\s+(\d+(?:\.\d+)?%)$/'
+  

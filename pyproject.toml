@@ -8,6 +8,7 @@ description = "Gestionale di magazzino, menu e ordini per il Carrobiolo Brewpub 
 requires-python = ">=3.11"
 dynamic = ["version"]
 dependencies = []
+readme = "README.md"
 
 [project.scripts]
 gestionale = "gestionale.__main__:main"
@@ -27,3 +28,8 @@ pythonpath = ["src"]
 markers = [
     "gui: test che costruiscono una finestra Tkinter (richiedono un display)",
 ]
+
+# Pylint settings used by Prospector.
+[tool.pylint.design]
+max-args = 7
+max-positional-arguments = 7

@@ -1,0 +1,77 @@
+
+# Stage test: esegue la suite di test dell'applicazione divisa per tipo
+# (unit, integration, smoke della GUI, performance). I quattro job non
+# dipendono l'uno dall'altro, quindi GitLab li esegue in parallelo.
+ 
+.test_base:
+  stage: test
+  extends: .ovunque
+  needs: [build_job]
+  before_script:
+    - pip install -r requirements.txt
+    # Strumenti di test (pytest, pytest-cov, pytest-benchmark). Le versioni
+    # sono scritte solo in requirements-test.txt;
+    - pip install -r requirements-test.txt
+    - pip install .
+  artifacts:
+    # I report servono soprattutto quando i test falliscono: si conservano
+    # sempre, non solo in caso di successo.
+    when: always
+    expire_in: 1 week # Rimuove automaticamente i file di log
+ 
+# Test unitari: regole di dominio pure e formattazione
+test_unit:
+  extends: .test_base
+  script:
+    # --durations=10 stampa nel log i dieci test piu' lenti.
+    # --junitxml produce il report che GitLab mostra nella scheda "Tests"
+    # della pipeline, con l'esito e la durata di ogni singolo test.
+    - pytest tests/unit --durations=10 --junitxml=report-unit.xml
+  artifacts:
+    reports:
+      junit: report-unit.xml
+ 
+# Test di integrazione: service e repository su un vero database SQLite.
+test_integration:
+  extends: .test_base
+  script:
+    - pytest tests/integration --durations=10 --junitxml=report-integration.xml
+  artifacts:
+    reports:
+      junit: report-integration.xml
+ 
+# Smoke test della GUI: verificano che la finestra principale si costruisca
+# con i suoi tre tab. Il runner non ha uno schermo, quindi si usa un display
+# virtuale (Xvfb), come nel job di analisi dinamica.
+test_gui:
+  extends: .test_base
+  script:
+    # Xvfb e xauth non sono nell'immagine Python: si installano qui.
+    - apt-get update -qq && apt-get install -y -qq xvfb xauth > /dev/null
+    # Controllo esplicito che Tkinter sia disponibile: se manca, il job
+    # fallisce qui.
+    - python -c "import tkinter"
+    # -a sceglie un numero di display libero; -m gui seleziona i test che
+    # aprono una finestra; -rs stampa il motivo di eventuali test saltati.
+    - xvfb-run -a pytest tests/smoke -m gui -rs --junitxml=report-gui.xml
+  artifacts:
+    reports:
+      junit: report-gui.xml
+ 
+# Test di performance con pytest-benchmark: ogni operazione viene ripetuta
+# piu' volte e il plugin calcola min, media, mediana e deviazione standard.
+# Le soglie dentro i test fanno fallire il job solo per peggioramenti evidenti.
+test_performance:
+  extends: .test_base
+  script:
+    # --benchmark-json salva tutte le statistiche in un file scaricabile;
+    # --benchmark-columns sceglie le colonne della tabella stampata nel log.
+    - pytest tests/performance
+        --benchmark-json=benchmark.json
+        --benchmark-columns=min,median,mean,stddev,rounds
+        --junitxml=report-performance.xml
+  artifacts:
+    paths:
+      - benchmark.json
+    reports:
+      junit: report-performance.xml

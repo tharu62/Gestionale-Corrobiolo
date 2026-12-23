@@ -1,3 +1,4 @@
+"""Use cases for the orders area, including automatic stock deduction."""
 
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ from gestionale.persistence.repositories import (
 
 
 class OrdiniService:
+    """Manages orders and the automatic deduction of warehouse stock."""
 
     def __init__(
         self,
@@ -45,7 +47,17 @@ class OrdiniService:
         movimenti: MovimentoRepository,
         clock: Callable[[], datetime] = datetime.now,
     ) -> None:
+        """
+        Initializes the service.
 
+        Args:
+            conn: Connection used to open transactions.
+            ordini: Order repository.
+            piatti: Dish repository, for recipes and prices.
+            ingredienti: Ingredient repository.
+            movimenti: Movement repository.
+            clock: Function returning the current instant.
+        """
         self._conn = conn
         self._ordini = ordini
         self._piatti = piatti
@@ -54,7 +66,20 @@ class OrdiniService:
         self._clock = clock
 
     def apri_ordine(self, tavolo: str) -> Ordine:
+        """Opens an order for a table.
 
+        Multiple open orders on the same table are allowed: two separate
+        checks at the same table is a real situation.
+
+        Args:
+            tavolo: Table label.
+
+        Returns:
+            The opened order.
+
+        Raises:
+            ValidazioneError: If the label is empty.
+        """
         etichetta = tavolo.strip() if tavolo else ""
         if not etichetta:
             raise ValidazioneError("Indicare il tavolo.")
@@ -65,7 +90,27 @@ class OrdiniService:
     def aggiungi_riga(
         self, ordine_id: int, piatto_id: int, quantita: int, note: str | None = None
     ) -> RigaOrdine:
+        """
+        Adds a line to an open order.
 
+        The warehouse is neither touched nor checked: the check and the stock
+        deduction happen when the order is submitted.
+
+        Args:
+            ordine_id: Order id.
+            piatto_id: Dish id.
+            quantita: Quantity ordered.
+            note: Optional preparation notes.
+
+        Returns:
+            The created line, with the price copied from the dish.
+
+        Raises:
+            NonTrovatoError: If the order or dish does not exist.
+            ValidazioneError: If the quantity is invalid.
+            TransizioneNonValidaError: If the order is not open.
+            ConflittoError: If the dish is not active.
+        """
         rules.valida_quantita(quantita)
         self._esigi_aperto(ordine_id)
         piatto = self._piatti.per_id(piatto_id)
@@ -82,7 +127,21 @@ class OrdiniService:
         return riga
 
     def modifica_quantita_riga(self, riga_id: int, quantita: int) -> RigaOrdine:
+        """
+        Changes the quantity of a line.
 
+        Args:
+            riga_id: Line id.
+            quantita: New quantity.
+
+        Returns:
+            The updated line; the unit price remains the original one.
+
+        Raises:
+            NonTrovatoError: If the line does not exist.
+            ValidazioneError: If the quantity is invalid.
+            TransizioneNonValidaError: If the order is not open.
+        """
         rules.valida_quantita(quantita)
         riga = self._ordini.riga_per_id(riga_id)
         self._esigi_aperto(riga.ordine_id)
@@ -91,14 +150,44 @@ class OrdiniService:
         return aggiornata
 
     def rimuovi_riga(self, riga_id: int) -> None:
+        """
+        Removes a line from an open order.
 
+        Args:
+            riga_id: Line id.
+
+        Raises:
+            NonTrovatoError: If the line does not exist.
+            TransizioneNonValidaError: If the order is not open.
+        """
         riga = self._ordini.riga_per_id(riga_id)
         self._esigi_aperto(riga.ordine_id)
         with transazione(self._conn):
             self._ordini.elimina_riga(riga_id)
 
     def invia_ordine(self, ordine_id: int) -> EsitoInvio:
+        """
+        Submits the order to the kitchen, deducting warehouse stock.
 
+        Computes the aggregated consumption per ingredient, checks
+        feasibility, and only then writes: movements, stock levels, and
+        status change within a single transaction. The check is all-or-
+        nothing; there is no partial submission.
+
+        Args:
+            ordine_id: Order id.
+
+        Returns:
+            The outcome, with the number of movements created, threshold
+            warnings, and the estimated ingredients involved.
+
+        Raises:
+            NonTrovatoError: If the order does not exist.
+            TransizioneNonValidaError: If the order is not open.
+            ValidazioneError: If the order has no lines.
+            MagazzinoInsufficienteError: If an exact-count ingredient is
+                insufficient; in this case nothing is written.
+        """
         ordine = self._ordini.per_id(ordine_id)
         rules.prossimo_stato(ordine.stato, Azione.INVIA)
 
@@ -176,7 +265,19 @@ class OrdiniService:
         )
 
     def chiudi_ordine(self, ordine_id: int) -> Ordine:
+        """
+        Closes the check, freezing the total.
 
+        Args:
+            ordine_id: Order id.
+
+        Returns:
+            The closed order, with the total saved.
+
+        Raises:
+            NonTrovatoError: If the order does not exist.
+            TransizioneNonValidaError: If the order has not been submitted.
+        """
         ordine = self._ordini.per_id(ordine_id)
         rules.prossimo_stato(ordine.stato, Azione.CHIUDI)
         righe = self._ordini.righe_di(ordine_id)
@@ -188,7 +289,25 @@ class OrdiniService:
         return chiuso
 
     def annulla_ordine(self, ordine_id: int, motivo: str) -> Ordine:
+        """
+        Cancels an order, reversing stock if it had already been submitted.
 
+        The reversal does not modify the original movements: the ledger is
+        corrected by adding entries, never by rewriting them.
+
+        Args:
+            ordine_id: Order id.
+            motivo: Justification, required.
+
+        Returns:
+            The cancelled order.
+
+        Raises:
+            NonTrovatoError: If the order does not exist.
+            ValidazioneError: If the reason is empty.
+            TransizioneNonValidaError: If the order is already closed or
+                cancelled.
+        """
         motivo_pulito = motivo.strip() if motivo else ""
         if not motivo_pulito:
             raise ValidazioneError("L'annullo richiede un motivo.")
@@ -215,11 +334,28 @@ class OrdiniService:
         return annullato
 
     def elenca(self, stati: Collection[StatoOrdine] | None = None) -> list[Ordine]:
+        """
+        Lists the orders.
 
+        Args:
+            stati: If given, filters by status.
+
+        Returns:
+            The orders, most recent first.
+        """
         return self._ordini.elenca(stati)
 
     def riepiloghi(self, stati: Collection[StatoOrdine] | None = None) -> list[RiepilogoOrdine]:
+        """
+        Lists the orders with line count and total.
 
+        Args:
+            stati: If given, filters by status; the UI's default is "open
+                and submitted".
+
+        Returns:
+            The summaries, most recent first.
+        """
         ordini = self._ordini.elenca(stati)
         conteggi = self._ordini.conta_righe_per_ordini([ordine.id for ordine in ordini])
         riepiloghi: list[RiepilogoOrdine] = []
@@ -241,7 +377,18 @@ class OrdiniService:
         return riepiloghi
 
     def dettaglio(self, ordine_id: int) -> OrdineDettaglio:
+        """
+        Returns an order together with its lines.
 
+        Args:
+            ordine_id: Order id.
+
+        Returns:
+            The order, the lines with the dish name, and the current total.
+
+        Raises:
+            NonTrovatoError: If the order does not exist.
+        """
         ordine = self._ordini.per_id(ordine_id)
         righe = self._ordini.righe_di(ordine_id)
         nomi = self._piatti.nomi_per_ids({riga.piatto_id for riga in righe})
@@ -261,7 +408,16 @@ class OrdiniService:
         return OrdineDettaglio(ordine=ordine, righe=dettagli, totale_cent=totale)
 
     def _esigi_aperto(self, ordine_id: int) -> None:
+        """
+        Checks that the order is open.
 
+        Args:
+            ordine_id: Order id.
+
+        Raises:
+            NonTrovatoError: If the order does not exist.
+            TransizioneNonValidaError: If the order is not in the open state.
+        """
         ordine = self._ordini.per_id(ordine_id)
         if ordine.stato is not StatoOrdine.APERTO:
             raise TransizioneNonValidaError(
